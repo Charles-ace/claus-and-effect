@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,13 @@ import httpx
 
 GATEWAY_LIST_URL = "http://sprite.internal/v1/gateway/list"
 GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-flash-lite-latest",
+    "gemini-flash-latest",
+]
 DEEPGRAM_STT_MODEL = "nova-3"
 DEEPGRAM_TTS_PRIMARY = "aura-2-orion-en"
 DEEPGRAM_TTS_FALLBACK = "aura-2-thalia-en"
@@ -119,7 +127,7 @@ class GatewayClient:
     # -------------------- Gemini BYOK --------------------
 
     def propose_clauses(self, transcript: str) -> dict[str, Any]:
-        url = f"{self.base_url('gemini')}/v1beta/models/{GEMINI_MODEL}:generateContent"
+        gem_base = self.base_url("gemini")
         prompt = (
             "You are Santa Claus, Esq., a tacky 1998 public-access TV contract lawyer. "
             "Extract exact verbatim quotes from the voice memo transcript below. "
@@ -139,21 +147,34 @@ class GatewayClient:
                 "responseMimeType": "application/json",
             },
         }
+        last_err = ""
         with httpx.Client(timeout=self.timeout) as client:
-            resp = client.post(url, json=body, headers={"Content-Type": "application/json"})
-        if resp.status_code >= 400:
-            raise GatewayError(f"Gemini call failed ({resp.status_code}): {resp.text[:300]}")
-        data = resp.json()
-        raw_text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-        # Strip accidental markdown fences if present.
-        if raw_text.startswith("```"):
-            raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.S)
-        try:
-            parsed = json.loads(raw_text)
-        except json.JSONDecodeError as exc:
-            raise GatewayError(f"Gemini returned non-JSON: {raw_text[:250]}") from exc
-        parsed["_model"] = GEMINI_MODEL
-        return parsed
+            for model in GEMINI_FALLBACK_MODELS:
+                url = f"{gem_base}/v1beta/models/{model}:generateContent"
+                for attempt in range(2):
+                    try:
+                        resp = client.post(url, json=body, headers={"Content-Type": "application/json"})
+                    except httpx.HTTPError as exc:
+                        last_err = f"{model} network error: {exc}"
+                        time.sleep(1.0)
+                        continue
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        raw_text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                        if raw_text.startswith("```"):
+                            raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.S)
+                        try:
+                            parsed = json.loads(raw_text)
+                        except json.JSONDecodeError as exc:
+                            raise GatewayError(f"Gemini ({model}) returned non-JSON: {raw_text[:250]}") from exc
+                        parsed["_model"] = model
+                        return parsed
+                    last_err = f"{model} ({resp.status_code}): {resp.text[:220]}"
+                    if resp.status_code in (429, 500, 502, 503, 504):
+                        time.sleep(1.2)
+                        continue
+                    break  # Non-retryable (e.g. 404), move to next fallback model.
+        raise GatewayError(f"Gemini call failed across all models. Last error: {last_err}")
 
     # -------------------- Box OAuth --------------------
 
