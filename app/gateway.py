@@ -220,20 +220,40 @@ class GatewayClient:
 
         # Box multipart rule: `attributes` MUST precede `file`.
         attrs = json.dumps({"name": filename, "parent": {"id": folder_id}})
-        files = [
-            ("attributes", (None, attrs, "application/json")),
-            ("file", (filename, pdf_bytes, "application/pdf")),
-        ]
         with httpx.Client(timeout=self.timeout, follow_redirects=True) as client:
-            up_resp = client.post(f"{box_base}/upload/files/content", files=files)
-            if up_resp.status_code not in (200, 201):
-                raise GatewayError(f"Box upload failed ({up_resp.status_code}): {up_resp.text[:300]}")
+            up_resp = None
+            for _ in range(3):
+                files = [
+                    ("attributes", (None, attrs, "application/json")),
+                    ("file", (filename, pdf_bytes, "application/pdf")),
+                ]
+                up_resp = client.post(f"{box_base}/upload/files/content", files=files)
+                if up_resp.status_code in (200, 201):
+                    break
+                if up_resp.status_code in (429, 500, 502, 503, 504):
+                    time.sleep(1.5)
+                    continue
+                break
+            if up_resp is None or up_resp.status_code not in (200, 201):
+                code = up_resp.status_code if up_resp else "ERR"
+                body = up_resp.text[:300] if up_resp else "no response"
+                raise GatewayError(f"Box upload failed ({code}): {body}")
             entry = up_resp.json()["entries"][0]
             file_id = str(entry["id"])
 
-            dl_resp = client.get(f"{box_base}/2.0/files/{file_id}/content")
-            if dl_resp.status_code != 200:
-                raise GatewayError(f"Box verify download failed ({dl_resp.status_code}): {dl_resp.text[:300]}")
+            dl_resp = None
+            for _ in range(3):
+                dl_resp = client.get(f"{box_base}/2.0/files/{file_id}/content")
+                if dl_resp.status_code == 200:
+                    break
+                if dl_resp.status_code in (429, 500, 502, 503, 504):
+                    time.sleep(1.5)
+                    continue
+                break
+            if dl_resp is None or dl_resp.status_code != 200:
+                code = dl_resp.status_code if dl_resp else "ERR"
+                body = dl_resp.text[:300] if dl_resp else "no response"
+                raise GatewayError(f"Box verify download failed ({code}): {body}")
             dl_sha256 = hashlib.sha256(dl_resp.content).hexdigest()
 
         return {
@@ -249,10 +269,18 @@ class GatewayClient:
     def download_pdf(self, file_id: str) -> bytes:
         box_base = self.base_url("box")
         with httpx.Client(timeout=self.timeout, follow_redirects=True) as client:
-            resp = client.get(f"{box_base}/2.0/files/{file_id}/content")
-        if resp.status_code != 200:
-            raise GatewayError(f"Box download failed ({resp.status_code}): {resp.text[:250]}")
-        return resp.content
+            resp = None
+            for _ in range(3):
+                resp = client.get(f"{box_base}/2.0/files/{file_id}/content")
+                if resp.status_code == 200:
+                    return resp.content
+                if resp.status_code in (429, 500, 502, 503, 504):
+                    time.sleep(1.5)
+                    continue
+                break
+        code = resp.status_code if resp else "ERR"
+        body = resp.text[:250] if resp else "no response"
+        raise GatewayError(f"Box download failed ({code}): {body}")
 
     def policy_probe(self) -> dict[str, Any]:
         box_base = self.base_url("box")
