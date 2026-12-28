@@ -48,8 +48,39 @@ def test_valid_deal_sustained():
     assert res["missing_or_unverified"] == []
 
 
+def test_no_later_than_and_may_date_sustained():
+    transcript = "I will paint the porch for $450, no later than May 5th."
+    proposal = {
+        "task_quote": "paint the porch",
+        "price_quote": "$450",
+        "deadline_quote": "no later than May 5th",
+        "prompt_injection_detected": False,
+    }
+    res = verify_proposal(transcript, proposal)
+    assert res["verdict"] == "SUSTAINED", res
+    assert res["commitment_hedged"] is False
+
+
+def test_contraction_and_question_objection():
+    for transcript in (
+        "I don\u2019t know if I can paint the porch for $450 by 8th of January.",
+        "Can we paint the porch for $450 by Friday?",
+    ):
+        proposal = {
+            "task_quote": "paint the porch",
+            "price_quote": "$450",
+            "deadline_quote": "8th of January" if "January" in transcript else "Friday",
+            "prompt_injection_detected": False,
+        }
+        res = verify_proposal(transcript, proposal)
+        assert res["verdict"] == "OBJECTION", (transcript, res)
+        assert res["commitment_hedged"] is True
+
+
 if __name__ == "__main__":
     test_trap_a_maybe_and_vague_deadline()
     test_trap_b_negated_payment()
     test_valid_deal_sustained()
+    test_no_later_than_and_may_date_sustained()
+    test_contraction_and_question_objection()
     print("ALL_VERIFIER_UNIT_TESTS_PASS")

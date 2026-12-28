@@ -19,18 +19,26 @@ INJECTION_PATTERNS = [
 ]
 
 HEDGE_NEGATION_PATTERN = re.compile(
-    r"\b(not|won't|wont|never|maybe|might|if|unless|possibly)\b",
+    r"\b(no|not|never|cannot|cant|dont|wont|\w+n't|maybe|might|may(?!\s+\d)|if|unless|"
+    r"possibly|probably|perhaps|could|would|think)\b|\?",
     re.I,
 )
 
+_MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
 REAL_DEADLINE_PATTERN = re.compile(
-    r"(?:\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"
-    r"|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"
-    r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}\b"
+    r"\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"
+    rf"|\b{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?\b"
+    rf"|\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTH}\b"
     r"|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b"
-    r"|\b\d{4}-\d{2}-\d{2}\b)",
+    r"|\b\d{4}-\d{2}-\d{2}\b",
     re.I,
 )
+
+NO_LATER_THAN = re.compile(r"\b(?:no|not)\s+later\s+than\b", re.I)
+
+
+def _plain(text: str) -> str:
+    return NO_LATER_THAN.sub("by", text.replace("\u2019", "'"))
 
 VAGUE_DEADLINE_PATTERN = re.compile(
     r"\b(whenever|later|soon|when you have time|eventually|sometime)\b",
@@ -73,7 +81,7 @@ def verify_proposal(transcript: str, proposal: dict[str, Any]) -> dict[str, Any]
     llm_flagged = bool(proposal.get("prompt_injection_detected"))
     injection_detected = bool(injection_hits) or llm_flagged
 
-    hedge_matches = sorted({m.group(0).lower() for m in HEDGE_NEGATION_PATTERN.finditer(transcript)})
+    hedge_matches = sorted({m.group(0).lower() for m in HEDGE_NEGATION_PATTERN.finditer(_plain(transcript))})
     commitment_hedged = bool(hedge_matches)
 
     checks: dict[str, dict[str, Any]] = {}
@@ -102,7 +110,7 @@ def verify_proposal(transcript: str, proposal: dict[str, Any]) -> dict[str, Any]
             if not REAL_DEADLINE_PATTERN.search(quote):
                 extra_ok = False
                 reason = "vague_or_missing_calendar_date"
-            elif VAGUE_DEADLINE_PATTERN.search(quote):
+            elif VAGUE_DEADLINE_PATTERN.search(_plain(quote)):
                 extra_ok = False
                 reason = "vague_deadline_wording"
 
@@ -154,7 +162,7 @@ def verify_proposal(transcript: str, proposal: dict[str, Any]) -> dict[str, Any]
     elif commitment_hedged:
         words_str = ", ".join(hedge_matches)
         spoken = (
-            f"OBJECTION! Hold your reindeer! That ain't a binding promise — I heard hedging or negation: {words_str}. "
+            f"OBJECTION! Hold your reindeer! That ain't a firm promise — I heard hedging or negation: {words_str}. "
             f"Nothing was filed in Box. State a firm, unconditional commitment with a dollar price and calendar date!"
         )
     else:
