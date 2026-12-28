@@ -19,7 +19,7 @@ flowchart LR
   S -->|"http://sprite.internal/v1/gateway"| GM["Google Gemini Connector (gemini-3.5-flash-lite BYOK)"]
   S --> V["Deterministic Verbatim-Quote Gate (Python)"]
   V -->|"SUSTAINED"| BX["Box OAuth Connector (SHA-256 Verified PDF)"]
-  V -->|"OBJECTION! / Injection"| P403["Live Policy Probe: GET /2.0/users/me -> HTTP 403"]
+  V -->|"OBJECTION! / Injection"| P403["Manual Gateway Permission Test:<br/>GET /2.0/users/me -> HTTP 403"]
 ```
 
 ## Connectors Used

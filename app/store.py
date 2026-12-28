@@ -12,7 +12,7 @@ from typing import Any
 
 DATA_DIR = Path(os.environ.get("CLAUS_DATA_DIR", "/home/sprite/claus-and-effect/data"))
 DB_PATH = DATA_DIR / "docket.db"
-SAMPLE_DAILY_LIMIT = 40
+SAMPLE_DAILY_LIMIT = 60
 CUSTOM_DAILY_LIMIT = 15
 IP_COOLDOWN_SECONDS = 10
 
@@ -114,9 +114,10 @@ class DocketStore:
         bucket = f"{kind}:{day}"
         now = time.time()
 
+        ip_key = f"{kind}:{client_ip}"
         with self._conn() as conn:
             if not bypass_cooldown and client_ip not in ("127.0.0.1", "::1", "localhost"):
-                ip_row = conn.execute("SELECT last_ts FROM ip_hits WHERE ip = ?", (client_ip,)).fetchone()
+                ip_row = conn.execute("SELECT last_ts FROM ip_hits WHERE ip = ?", (ip_key,)).fetchone()
                 if ip_row and (now - float(ip_row["last_ts"])) < IP_COOLDOWN_SECONDS:
                     wait_s = int(IP_COOLDOWN_SECONDS - (now - float(ip_row["last_ts"]))) + 1
                     return False, f"NORTH POLE SWITCHBOARD BUSY! Please wait {wait_s}s before calling again."
@@ -132,7 +133,7 @@ class DocketStore:
             )
             conn.execute(
                 "INSERT INTO ip_hits (ip, last_ts) VALUES (?, ?) ON CONFLICT(ip) DO UPDATE SET last_ts = excluded.last_ts",
-                (client_ip, now),
+                (ip_key, now),
             )
         return True, None
 

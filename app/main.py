@@ -143,7 +143,8 @@ def _run_pipeline(
         local_pdf.write_bytes(pdf_bytes)
         pdf_path_str = str(local_pdf)
     elif verification["injection_detected"]:
-        # Prove live gateway enforcement when the transcript attempts an attack.
+        # Run a manual gateway permission probe alongside the deterministic rejection
+        # to verify the platform's path allowlist blocks GET /2.0/users/me (HTTP 403).
         record["policy_probe"] = gateway.policy_probe()
 
     # 5. Spoken Santa lawyer verdict via Deepgram HTTP TTS
@@ -284,6 +285,18 @@ def get_case_pdf(case_id: int) -> Response:
             "X-Box-File-Id": str(box["file_id"]),
         },
     )
+
+
+@app.post("/api/verify-text")
+def verify_text_endpoint(payload: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic verifier test endpoint (accepts transcript + optional proposal; zero Box upload)."""
+    transcript = str(payload.get("transcript", "")).strip()
+    if not transcript:
+        raise HTTPException(status_code=400, detail="Missing transcript.")
+    proposal = payload.get("proposal")
+    if not isinstance(proposal, dict):
+        proposal = gateway.propose_clauses(transcript)
+    return verify_proposal(transcript, proposal)
 
 
 @app.post("/api/policy-probe")

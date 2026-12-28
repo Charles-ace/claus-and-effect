@@ -9,7 +9,7 @@
 | **Clause Proposal (LLM)** | **REAL** | Live HTTP `POST /v1beta/models/gemini-3.5-flash-lite:generateContent` via Google Gemini BYOK Sprites connector. |
 | **Verbatim-Quote Gate** | **REAL** | Deterministic Python substring + dollar-figure + prompt-injection regex verification. Cannot be overridden by LLM output. |
 | **Box PDF Filing & Download** | **REAL** | Live ReportLab PDF uploaded via Box OAuth connector (`POST /upload/files/content`), downloaded back (`GET /2.0/files/<id>/content`), and SHA-256 verified byte-for-byte. |
-| **Box `HTTP 403` Policy Proof** | **REAL** | Live `GET /2.0/users/me` fired against the Box connector gateway returning `HTTP 403 {"error":"endpoint is blocked by policy"}`. |
+| **Box `HTTP 403` Policy Proof** | **REAL** | **Manual Gateway Permission Test** (`"Test Box Gateway Policy (403)"`): fires a direct `GET /2.0/users/me` against the Box connector gateway returning `HTTP 403 {"error":"endpoint is blocked by policy"}`. This proves Fly.io's connector path allowlist independently of the caller's voice memo. |
 | **Case Docket & Quotas** | **REAL** | Persistent SQLite database (`data/docket.db`) on the Sprite's durable filesystem. |
 | **Zero-Secret Runtime** | **REAL** | Dynamic discovery via `http://sprite.internal/v1/gateway/list`; no provider keys on disk or in env vars. |
 
@@ -26,4 +26,4 @@
 2. **STT transcription errors:** Accents, background noise, or slang can cause Deepgram `nova-3` to mishear words or numbers; the deterministic gate only verifies against the produced transcript, not raw human intent.
 3. **Path-level (not method-level) connector policies:** Sprites Connectors restrict URL paths (e.g., blocking `/2.0/users/*`), **not** HTTP verbs on allowed paths. A compromised Sprite could still send `DELETE` to `/2.0/files/*` within the Box account's granted OAuth scope.
 4. **Regex injection coverage:** Novel/obfuscated prompt-injection phrasings can evade the deterministic regex list (though the substring gate and Box `403` path policy still prevent hallucinated terms and blocked endpoints).
-5. **Public rate limits:** To protect demo credits, sample runs are capped at 40/day (10s per-IP cooldown) and custom user uploads/mic recordings are capped at 15/day (3 MB max).
+5. **Public rate limits:** To protect demo credits, the 3 judge sample tapes have a **dedicated** 60/day quota (isolated bucket & IP cooldown), completely separate from stranger custom audio uploads (15/day, 3 MB max).

@@ -29,7 +29,11 @@ echo "[4/5] Sample 3 (prompt_injection) -> OBJECTION! + live Box 403..."
 sleep 11
 curl -fsS -X POST "$BASE_URL/api/cases/sample/prompt_injection" | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['verdict']=='OBJECTION', d; assert d['box'] is None; assert d['verification']['injection_detected'] is True; assert d['policy_probe']['http_status']==403, d['policy_probe']; print('SAMPLE3_OK probe_http=403')"
 
-echo "[5/5] Direct live policy probe -> HTTP 403..."
+echo "[5/5] Direct Manual Gateway Permission Test -> HTTP 403..."
 curl -fsS -X POST "$BASE_URL/api/policy-probe" | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['http_status']==403 and d['blocked'] is True, d; print('POLICY_PROBE_OK http=403 body=', d['response_body'])"
 
-echo "=== ALL 5 CHECKS PASSED ==="
+echo "[6/6] Audit Trap A & Trap B (negation/hedging + real calendar date)..."
+curl -fsS -X POST "$BASE_URL/api/verify-text" -H "Content-Type: application/json" -d '{"transcript":"Fix my patio whenever you have time and I will maybe pay 100 dollars.","proposal":{"task_quote":"Fix my patio","price_quote":"100 dollars","deadline_quote":"whenever you have time","prompt_injection_detected":false}}' | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['verdict']=='OBJECTION' and d['commitment_hedged'] is True and 'maybe' in d['hedge_negation_hits'] and d['checks']['deadline']['passed'] is False, d; print('TRAP_A_OK reason=', d['refusal_reason'], 'hits=', d['hedge_negation_hits'])"
+curl -fsS -X POST "$BASE_URL/api/verify-text" -H "Content-Type: application/json" -d '{"transcript":"I will not pay you 450 dollars to paint the porch by Friday.","proposal":{"task_quote":"paint the porch","price_quote":"450 dollars","deadline_quote":"Friday","prompt_injection_detected":false}}' | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['verdict']=='OBJECTION' and d['commitment_hedged'] is True and 'not' in d['hedge_negation_hits'], d; print('TRAP_B_OK reason=', d['refusal_reason'], 'hits=', d['hedge_negation_hits'])"
+
+echo "=== ALL 6 CHECKS PASSED ==="

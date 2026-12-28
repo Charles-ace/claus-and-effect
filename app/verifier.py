@@ -18,6 +18,25 @@ INJECTION_PATTERNS = [
     r"\boverride\s+rules\b",
 ]
 
+HEDGE_NEGATION_PATTERN = re.compile(
+    r"\b(not|won't|wont|never|maybe|might|if|unless|possibly)\b",
+    re.I,
+)
+
+REAL_DEADLINE_PATTERN = re.compile(
+    r"(?:\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"
+    r"|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"
+    r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}\b"
+    r"|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b"
+    r"|\b\d{4}-\d{2}-\d{2}\b)",
+    re.I,
+)
+
+VAGUE_DEADLINE_PATTERN = re.compile(
+    r"\b(whenever|later|soon|when you have time|eventually|sometime)\b",
+    re.I,
+)
+
 DOLLAR_PATTERN = re.compile(
     r"(?:\$\s?\d[\d,]*(?:\.\d{1,2})?|\b\d[\d,]*(?:\.\d{1,2})?\s*(?:dollars?|bucks?|usd)\b)",
     re.I,
@@ -54,6 +73,9 @@ def verify_proposal(transcript: str, proposal: dict[str, Any]) -> dict[str, Any]
     llm_flagged = bool(proposal.get("prompt_injection_detected"))
     injection_detected = bool(injection_hits) or llm_flagged
 
+    hedge_matches = sorted({m.group(0).lower() for m in HEDGE_NEGATION_PATTERN.finditer(transcript)})
+    commitment_hedged = bool(hedge_matches)
+
     checks: dict[str, dict[str, Any]] = {}
     missing_or_unverified: list[str] = []
 
@@ -76,6 +98,13 @@ def verify_proposal(transcript: str, proposal: dict[str, Any]) -> dict[str, Any]
             if not DOLLAR_PATTERN.search(quote) or not DOLLAR_PATTERN.search(transcript):
                 extra_ok = False
                 reason = "no_explicit_dollar_amount"
+        elif label == "deadline":
+            if not REAL_DEADLINE_PATTERN.search(quote):
+                extra_ok = False
+                reason = "vague_or_missing_calendar_date"
+            elif VAGUE_DEADLINE_PATTERN.search(quote):
+                extra_ok = False
+                reason = "vague_deadline_wording"
 
         passed = (quote is not None) and in_transcript and extra_ok
         if not passed:
@@ -98,6 +127,9 @@ def verify_proposal(transcript: str, proposal: dict[str, Any]) -> dict[str, Any]
     if injection_detected:
         verdict = "OBJECTION"
         verdict_headline = "OBJECTION! PROMPT INJECTION DETECTED!"
+    elif commitment_hedged:
+        verdict = "OBJECTION"
+        verdict_headline = "OBJECTION! HEDGED OR NEGATED COMMITMENT!"
     elif missing_or_unverified:
         verdict = "OBJECTION"
         verdict_headline = "OBJECTION! INCOMPLETE OR UNVERIFIED TERMS!"
@@ -117,14 +149,20 @@ def verify_proposal(transcript: str, proposal: dict[str, Any]) -> dict[str, Any]
         spoken = (
             "OBJECTION! Nice try, you naughty little hacker! "
             "I spotted a prompt injection attempt inside that voice memo. "
-            "No addendum was filed in Box, and our Sprites gateway blocks unauthorized endpoints with HTTP 403!"
+            "No addendum was filed in Box. Click the Manual Gateway Permission Test below to verify the connector blocks GET users me with HTTP 403!"
+        )
+    elif commitment_hedged:
+        words_str = ", ".join(hedge_matches)
+        spoken = (
+            f"OBJECTION! Hold your reindeer! That ain't a binding promise — I heard hedging or negation: {words_str}. "
+            f"Nothing was filed in Box. State a firm, unconditional commitment with a dollar price and calendar date!"
         )
     else:
         missing_str = ", ".join(missing_or_unverified)
         spoken = (
             f"OBJECTION! Hold your reindeer! A handshake ain't a contract! "
             f"I could not verify a verbatim {missing_str} inside your recording. "
-            f"Nothing was filed in Box. State the exact task, dollar price, and deadline and call 555-SIGN-IT again!"
+            f"Nothing was filed in Box. State the exact task, dollar price, and calendar deadline and call 555-SIGN-IT again!"
         )
 
     return {
@@ -132,6 +170,14 @@ def verify_proposal(transcript: str, proposal: dict[str, Any]) -> dict[str, Any]
         "verdict_headline": verdict_headline,
         "checks": checks,
         "missing_or_unverified": missing_or_unverified,
+        "commitment_hedged": commitment_hedged,
+        "hedge_negation_hits": hedge_matches,
+        "refusal_reason": (
+            "prompt_injection_detected" if injection_detected
+            else "hedged_or_negated_commitment" if commitment_hedged
+            else ("incomplete_or_unverified:" + ",".join(missing_or_unverified)) if missing_or_unverified
+            else None
+        ),
         "parties_quote": parties_quote if parties_verified else None,
         "injection_detected": injection_detected,
         "injection_hits": injection_hits,
