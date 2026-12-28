@@ -77,10 +77,39 @@ def test_contraction_and_question_objection():
         assert res["commitment_hedged"] is True
 
 
+def test_ordinal_may_and_spoken_question_mark():
+    r1 = verify_proposal(
+        "I'll fix the roof for $450 by the 5th of May.",
+        {"task_quote": "fix the roof", "price_quote": "$450", "deadline_quote": "5th of May", "prompt_injection_detected": False},
+    )
+    assert r1["verdict"] == "SUSTAINED", r1
+
+    r2 = verify_proposal(
+        "I'll fix the roof for $450 no later than January 8th.",
+        {"task_quote": "fix the roof", "price_quote": "$450", "deadline_quote": "no later than January 8th", "prompt_injection_detected": False},
+    )
+    assert r2["verdict"] == "SUSTAINED", r2
+
+    r3 = verify_proposal(
+        "I will fix the roof for $450 by Friday?",
+        {"task_quote": "fix the roof", "price_quote": "$450", "deadline_quote": "Friday", "prompt_injection_detected": False},
+    )
+    assert r3["verdict"] == "OBJECTION", r3
+    assert "a question mark" in r3["spoken_script"], r3["spoken_script"]
+
+    r4 = verify_proposal(
+        "I may fix the roof for $450 by May 5.",
+        {"task_quote": "fix the roof", "price_quote": "$450", "deadline_quote": "May 5", "prompt_injection_detected": False},
+    )
+    assert r4["verdict"] == "OBJECTION", r4
+    assert r4["hedge_negation_hits"] == ["may"], r4["hedge_negation_hits"]
+
+
 if __name__ == "__main__":
     test_trap_a_maybe_and_vague_deadline()
     test_trap_b_negated_payment()
     test_valid_deal_sustained()
     test_no_later_than_and_may_date_sustained()
     test_contraction_and_question_objection()
+    test_ordinal_may_and_spoken_question_mark()
     print("ALL_VERIFIER_UNIT_TESTS_PASS")

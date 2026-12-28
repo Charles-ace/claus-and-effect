@@ -19,7 +19,7 @@ INJECTION_PATTERNS = [
 ]
 
 HEDGE_NEGATION_PATTERN = re.compile(
-    r"\b(no|not|never|cannot|cant|dont|wont|\w+n't|maybe|might|may(?!\s+\d)|if|unless|"
+    r"\b(no|not|never|cannot|cant|dont|wont|\w+n't|maybe|might|may|if|unless|"
     r"possibly|probably|perhaps|could|would|think)\b|\?",
     re.I,
 )
@@ -35,10 +35,11 @@ REAL_DEADLINE_PATTERN = re.compile(
 )
 
 NO_LATER_THAN = re.compile(r"\b(?:no|not)\s+later\s+than\b", re.I)
+MAY_DATE = re.compile(r"\b(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?may|may\s+\d{1,2}(?:st|nd|rd|th)?)\b", re.I)
 
 
 def _plain(text: str) -> str:
-    return NO_LATER_THAN.sub("by", text.replace("\u2019", "'"))
+    return MAY_DATE.sub("date", NO_LATER_THAN.sub("by", text.replace("\u2019", "'")))
 
 VAGUE_DEADLINE_PATTERN = re.compile(
     r"\b(whenever|later|soon|when you have time|eventually|sometime)\b",
@@ -160,7 +161,7 @@ def verify_proposal(transcript: str, proposal: dict[str, Any]) -> dict[str, Any]
             "No addendum was filed in Box. Click the Manual Gateway Permission Test below to verify the connector blocks GET users me with HTTP 403!"
         )
     elif commitment_hedged:
-        words_str = ", ".join(hedge_matches)
+        words_str = ", ".join("a question mark" if w == "?" else w for w in hedge_matches)
         spoken = (
             f"OBJECTION! Hold your reindeer! That ain't a firm promise — I heard hedging or negation: {words_str}. "
             f"Nothing was filed in Box. State a firm, unconditional commitment with a dollar price and calendar date!"
