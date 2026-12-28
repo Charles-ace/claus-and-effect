@@ -39,7 +39,7 @@ ALLOWED_AUDIO_TYPES = {
 SAMPLES: dict[str, dict[str, str]] = {
     "good_deal": {
         "id": "good_deal",
-        "title": "Case Tape #1 — The Porch Railing Deal",
+        "title": "Case Tape #2 — The Porch Railing Deal",
         "badge": "VALID DEAL",
         "text": (
             "Hey Mike, quick handshake deal: I will replace the front porch railing "
@@ -48,7 +48,7 @@ SAMPLES: dict[str, dict[str, str]] = {
     },
     "vague_deal": {
         "id": "vague_deal",
-        "title": "Case Tape #2 — The Mystery Patio",
+        "title": "Case Tape #1 — The Mystery Patio",
         "badge": "VAGUE DEAL",
         "text": (
             "Yeah man just go ahead and fix up the backyard patio whenever you have time, "
