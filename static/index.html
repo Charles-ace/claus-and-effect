@@ -243,7 +243,19 @@
     margin-top: 10px; padding: 10px; border-radius: 8px;
     background: #020612; border: 1px solid rgba(46, 229, 157, 0.4);
     font-family: "IBM Plex Mono", monospace; font-size: 11px; color: #9cf5ce;
-    word-break: break-all; line-height: 1.5; font-variant-numeric: tabular-nums;
+    word-break: normal; overflow-wrap: break-word; line-height: 1.5; font-variant-numeric: tabular-nums;
+  }
+  .hash-val { word-break: break-all; }
+  input[type="file"] { color: #cbd5e1; font-size: 12.5px; max-width: 100%; min-height: 44px; }
+  input[type="file"]::file-selector-button {
+    min-height: 40px; padding: 8px 12px; margin-right: 10px; border-radius: 6px;
+    border: 1px solid var(--gold-line); background: #14264e; color: var(--cream);
+    font-family: "Space Grotesk", sans-serif; font-weight: 600; cursor: pointer;
+  }
+  @media (max-width: 640px) {
+    iframe.pdf-frame { display: none; }
+    #pdfDownload { min-height: 44px; padding: 10px 16px; font-size: 13px; width: 100%; justify-content: center; }
+    .btn { min-height: 44px; }
   }
   pre.sec {
     margin: 8px 0 0; padding: 10px 12px; border-radius: 8px;
@@ -565,8 +577,8 @@ function renderCase(c) {
     document.getElementById("boxReceipt").innerHTML =
       `BOX FILE ID: ${esc(c.box.file_id)}<br>` +
       `BOX FOLDER ID: ${esc(c.box.folder_id)}<br>` +
-      `UPLOAD SHA-256:   ${esc(c.box.upload_sha256)}<br>` +
-      `DOWNLOAD SHA-256: ${esc(c.box.download_sha256)}<br>` +
+      `UPLOAD SHA-256: <span class="hash-val">${esc(c.box.upload_sha256)}</span><br>` +
+      `DOWNLOAD SHA-256: <span class="hash-val">${esc(c.box.download_sha256)}</span><br>` +
       `BYTE MATCH: <b>${c.box.sha256_match ? "EXACT SHA-256 MATCH" : "MISMATCH"}</b> (${c.box.size_bytes} bytes)`;
   } else {
     boxSec.classList.add("hidden");
